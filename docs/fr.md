@@ -18,19 +18,19 @@ renvoyer à leur station.
 
 Un appareil par tondeuse du compte :
 
-| Fonction                    | Ce qu'elle montre                                                                    |
-| --------------------------- | ------------------------------------------------------------------------------------ |
-| État                        | En marche, en pause, retour à la station, en charge, à la station, erreur, arrêtée   |
-| Tondre / pause              | Choix : _Tondre_ lance la tonte, _Pause_ arrête la tondeuse là où elle est           |
-| Retour à la station         | Bouton : renvoie la tondeuse à sa station                                            |
-| Batterie                    | Niveau en %                                                                          |
-| Activité                    | L'état détaillé, en texte (« Tonte, relocalisation », « Bloquée sur la pelouse »...) |
-| Code d'état                 | Le code d'état brut de Bosch (pour les scènes et le dépannage)                       |
-| Progression de la tonte (%) | La part de la pelouse tondue pendant la tonte en cours                               |
-| Prochaine tonte             | La prochaine tonte prévue par SmartMowing, à l'heure du jardin, ou « Aucune prévue » |
-| Alertes non lues            | Nombre d'alertes non lues du cloud Bosch pour cette tondeuse                         |
-| Dernière alerte             | Titre et message de l'alerte la plus récente                                         |
-| En ligne                    | 0 quand le cloud signale la tondeuse hors ligne                                      |
+| Fonction                    | Ce qu'elle montre                                                                               |
+| --------------------------- | ----------------------------------------------------------------------------------------------- |
+| État                        | En marche, en pause, retour à la station, en charge, à la station, erreur, arrêtée              |
+| Tondre / pause              | Choix : _Tondre_ lance la tonte (réglage ci-dessous), _Pause_ arrête la tondeuse là où elle est |
+| Retour à la station         | Bouton : renvoie la tondeuse à sa station                                                       |
+| Batterie                    | Niveau en %                                                                                     |
+| Activité                    | L'état détaillé, en texte (« Tonte, relocalisation », « Bloquée sur la pelouse »...)            |
+| Code d'état                 | Le code d'état brut de Bosch (pour les scènes et le dépannage)                                  |
+| Progression de la tonte (%) | La part de la pelouse tondue pendant la tonte en cours                                          |
+| Prochaine tonte             | La prochaine tonte prévue par SmartMowing, à l'heure du jardin, ou « Aucune prévue »            |
+| Alertes non lues            | Nombre d'alertes non lues du cloud Bosch pour cette tondeuse                                    |
+| Dernière alerte             | Titre et message de l'alerte la plus récente                                                    |
+| En ligne                    | 0 quand le cloud signale la tondeuse hors ligne                                                 |
 
 Un déclencheur de scène, **Alerte Indego**, se déclenche une fois pour chaque
 nouvelle alerte non lue (bloquée, soulevée, rappel de lame...), avec la
@@ -107,6 +107,12 @@ devoir vous reconnecter vers cette échéance.
   Bosch garde une requête par tondeuse et répond dès que l'état change, ou au
   bout de 4 minutes environ. Coupez-le si votre réseau interrompt les
   requêtes longues : l'état est alors relu à l'intervalle ci-dessus.
+- **Autoriser le démarrage de la tonte** (désactivé par défaut) : tant qu'il
+  est décoché, _Tondre_ n'envoie rien et dit pourquoi. Cochez-le pour que
+  Gladys (tableau de bord, scènes) puisse démarrer une tondeuse. _Pause_ et
+  _Retour à la station_ n'en dépendent jamais : ils partent même quand l'état
+  ne peut pas être lu, derrière une autre commande, une fois pendant une pause
+  « trop de requêtes », et après le renouvellement d'une session expirée.
 - **Langue** des noms des fonctions (fixés à l'ajout de la tondeuse) et des
   textes (activité, prochaine tonte, dernière alerte).
 

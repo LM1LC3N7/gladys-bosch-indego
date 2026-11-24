@@ -96,6 +96,20 @@
       }
     },
     {
+      "key": "allow_mow",
+      "type": "boolean",
+      "required": false,
+      "default": false,
+      "label": {
+        "en": "Allow starting to mow",
+        "fr": "Autoriser le démarrage de la tonte"
+      },
+      "description": {
+        "en": "Off by default: the \"Mow\" choice of the run mode sends nothing. Tick it to let Gladys (dashboard, scenes) start a mower. Pause and Return to the station always work.",
+        "fr": "Désactivé par défaut : le choix « Tondre » du mode n'envoie rien. Cochez pour que Gladys (tableau de bord, scènes) puisse démarrer une tondeuse. Pause et Retour à la station fonctionnent toujours."
+      }
+    },
+    {
       "key": "language",
       "type": "select",
       "required": false,

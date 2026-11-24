@@ -10,6 +10,7 @@ import { tokenFromStore } from './indego/auth.js';
 export const DEFAULTS = {
   poll_minutes: 5,
   longpoll: true,
+  allow_mow: false,
   language: 'fr',
 };
 
@@ -31,6 +32,8 @@ export function normalizeConfig(raw = {}) {
   return {
     pollMinutes: number(raw.poll_minutes, 'poll_minutes'),
     longpoll: typeof raw.longpoll === 'boolean' ? raw.longpoll : DEFAULTS.longpoll,
+    // Starting a mower is sensitive: only an explicit true allows it.
+    allowMow: raw.allow_mow === true,
     language: LANGUAGES.includes(language) ? language : DEFAULTS.language,
     token: tokenFromStore(raw[TOKEN_KEY]),
   };

@@ -119,6 +119,13 @@ test('the configuration matches the code', () => {
   assert.equal(normalizeConfig({ poll_minutes: '600' }).pollMinutes, 60);
   assert.equal(normalizeConfig({ longpoll: false }).longpoll, false);
   assert.equal(normalizeConfig({ language: 'de' }).language, 'fr');
+  // Starting to mow: off unless explicitly true.
+  assert.equal(fields.allow_mow.type, 'boolean');
+  assert.equal(defaults.allowMow, false);
+  assert.equal(normalizeConfig({ allow_mow: true }).allowMow, true);
+  for (const value of ['true', 1, 'on', null]) {
+    assert.equal(normalizeConfig({ allow_mow: value }).allowMow, false, String(value));
+  }
 });
 
 test('the keys of the manifest are the keys of the code', () => {

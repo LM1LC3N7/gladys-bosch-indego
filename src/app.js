@@ -780,6 +780,9 @@ export class IndegoApp {
     if (key === FEATURE.RUN_MODE) {
       const mode = Number(value);
       if (mode === RUN_MODE.CLEANING) {
+        if (!this.config.allowMow) {
+          return Promise.reject(this.say(T.mowNotAllowed));
+        }
         command = COMMANDS.MOW;
       } else if (mode === RUN_MODE.IDLE) {
         command = COMMANDS.PAUSE;
@@ -804,41 +807,77 @@ export class IndegoApp {
 
   /**
    * Read the state right before acting (never decide on the state in
-   * memory), refuse when it cannot be read or when the budget is spent,
-   * skip a command that changes nothing, send, then read the state back.
+   * memory), skip a command that changes nothing, send, then read the state
+   * back.
+   *
+   * "Mow" is refused when the option is off (checked on arrival and again
+   * right before the request), when the state cannot be read, during a 429
+   * pause, with an expired session or when the budget is spent. "Pause" and
+   * "Return to dock" are protective: they are sent whenever they can be (a
+   * Bosch session exists): behind a command in the queue, without the state
+   * when it cannot be read, once during a 429 pause, after renewing an
+   * expired session.
    */
   async runCommand(serial, command, deadline, featureId) {
+    const protective = command !== COMMANDS.MOW;
     if (!this.auth.signedIn) {
       throw this.say(T.notSignedInCommand);
     }
     if (this.fatal) {
       throw this.say(T.refusedCommand);
     }
+    if (!protective && !this.config.allowMow) {
+      throw this.say(T.mowNotAllowed);
+    }
     let now = this.now();
-    if (now < this.pausedUntil) {
+    const paused = now < this.pausedUntil;
+    if (paused && !protective) {
       throw this.say(T.commandRateLimited(this.pausedUntil - now));
     }
     if (this.auth.expired) {
-      throw this.say(T.commandSession);
+      if (!protective) {
+        throw this.say(T.commandSession);
+      }
+      try {
+        await this.auth.renew();
+      } catch (err) {
+        if (isFinal(err)) {
+          await this.failed(err);
+        }
+        throw this.say(T.commandSession, err);
+      }
+      now = this.now();
     }
     const budget = deadline - now - SEND_RESERVE;
-    if (budget < 300) {
-      throw this.say(T.commandTooSlow);
-    }
-    let data;
-    try {
-      data = await this.client.state(serial, { timeout: budget, renew: false });
-    } catch (err) {
-      if (err.code === 'rate_limited' || isFinal(err)) {
-        await this.failed(err);
+    let activity;
+    if (protective && (paused || budget < 300)) {
+      // One call only during a 429 pause, and no time left for a read: sent as is.
+      this.logger.info(`${safeId(serial)}: ${command} sent without reading the state first`);
+    } else {
+      if (budget < 300) {
+        throw this.say(T.commandTooSlow);
       }
-      throw this.say(T.commandStateUnknown(reasonOf(err)), err);
+      let data;
+      try {
+        data = await this.client.state(serial, { timeout: budget, renew: false });
+      } catch (err) {
+        if (err.code === 'rate_limited' || isFinal(err)) {
+          await this.failed(err);
+        }
+        if (!protective || isFinal(err)) {
+          throw this.say(T.commandStateUnknown(reasonOf(err)), err);
+        }
+        this.logger.warn(`${safeId(serial)}: state unknown (${reasonOf(err)}), ${command} sent`);
+      }
+      if (data !== undefined) {
+        if (this.records.has(serial) && this.applyState(serial, data)) {
+          activity = activityOf(this.records.get(serial).code);
+        } else if (!protective) {
+          throw this.say(T.commandStateUnknown('no state in the answer'));
+        }
+      }
     }
-    if (!this.records.has(serial) || !this.applyState(serial, data)) {
-      throw this.say(T.commandStateUnknown('no state in the answer'));
-    }
-    const activity = activityOf(this.records.get(serial).code);
-    if (activity === 'offline') {
+    if (activity === 'offline' && !protective) {
       this.publish([serial]).catch(() => {});
       throw this.say(T.commandOffline);
     }
@@ -851,9 +890,13 @@ export class IndegoApp {
       return;
     }
     now = this.now();
-    if (deadline - now < SEND_RESERVE) {
+    if (!protective && deadline - now < SEND_RESERVE) {
       this.publish([serial]).catch(() => {});
       throw this.say(T.commandTooSlow);
+    }
+    // The option again, right before the request: it may have been turned off meanwhile.
+    if (!protective && !this.config.allowMow) {
+      throw this.say(T.mowNotAllowed);
     }
     // The request keeps its full timeout: it is never cut once sent. Gladys
     // only waits until the deadline for the answer.
@@ -861,7 +904,7 @@ export class IndegoApp {
     this.guards.set(serial, {
       command,
       at: now,
-      startCode: this.records.get(serial).code,
+      startCode: this.records.get(serial)?.code,
       moved: false,
     });
     // Sent or not, the state tells: read it back.

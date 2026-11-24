@@ -19,7 +19,7 @@ One device per mower of the account:
 | Feature             | What it shows                                                                        |
 | ------------------- | ------------------------------------------------------------------------------------ |
 | State               | Running, paused, returning to dock, charging, docked, error, stopped                 |
-| Mow / pause         | Select: _Mow_ starts mowing, _Pause_ stops the mower where it is                     |
+| Mow / pause         | Select: _Mow_ starts mowing (setting below), _Pause_ stops the mower where it is     |
 | Back to the station | Button: sends the mower back to its station                                          |
 | Battery             | Level in %                                                                           |
 | Activity            | The detailed state, as text ("Mowing, relocalising", "Stuck on the lawn"...)         |
@@ -100,6 +100,11 @@ is used, up to about **90 days**: expect to sign in again around then.
   request per mower and answers as soon as the state changes, or after about
   4 minutes. Turn it off if your network cuts long requests: the state is
   then read at the interval above.
+- **Allow starting to mow** (off by default): while it is off, _Mow_ sends
+  nothing and says why. Tick it to let Gladys (dashboard, scenes) start a
+  mower. _Pause_ and _Back to the station_ never depend on it: they are sent
+  even when the state cannot be read, behind another command, once during a
+  "too many requests" pause, and after renewing an expired session.
 - **Language** of the feature names (set when the mower is added) and of the
   texts (activity, next mowing, last alert).
 

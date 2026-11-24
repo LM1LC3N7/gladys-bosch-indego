@@ -13,6 +13,12 @@ the notes of the version's GitHub Release.
 ### Changed
 
 - Integration SDK 0.16 (no change for the mowers).
+- **Starting to mow is now off by default**: tick "Allow starting to mow" in
+  the integration settings to keep starting a mower from Gladys (dashboard,
+  scenes). Pause and Back to the station never depend on it.
+- Pause and Back to the station are sent whenever possible: after a command
+  still running, without the state when it cannot be read, once during a
+  "too many requests" pause, and after renewing an expired session.
 
 ## [0.1.3] - 2026-10-28
 

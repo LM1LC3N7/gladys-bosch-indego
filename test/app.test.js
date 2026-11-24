@@ -37,7 +37,14 @@ afterEach(() => fake?.restore());
 
 const MINUTE = 60_000;
 const STORED = tokenToStore(tokenOf(TOKEN, FIXTURE_NOW));
-const SIGNED_IN = { [TOKEN_KEY]: STORED, poll_minutes: 5, longpoll: true, language: 'en' };
+const SIGNED_IN = {
+  [TOKEN_KEY]: STORED,
+  poll_minutes: 5,
+  longpoll: true,
+  allow_mow: true,
+  language: 'en',
+};
+const NO_MOW = { ...SIGNED_IN, allow_mow: false };
 const DEVICE = `ext:bosch-indego:mower:${PELOUSE}`;
 const DEVICE2 = `ext:bosch-indego:mower:${VERGER}`;
 
@@ -364,6 +371,54 @@ test('a stop is always sent; only a start while mowing is skipped', async () => 
   assert.equal(bad.success, false);
 });
 
+test('the mow option off (the default): mow refused with no call, pause and dock sent', async () => {
+  const ctx = await setup({ config: NO_MOW });
+  const mark = fake.api().length;
+  const ack = await mow(ctx);
+  assert.equal(ack.success, false);
+  assert.match(ack.error, /Allow starting to mow.*NOT sent/);
+  assert.equal(fake.api().length, mark, 'no call at all');
+  assert.equal((await pause(ctx)).success, true);
+  assert.equal((await dock(ctx)).success, true);
+  assert.deepEqual(
+    fake.state.commands.map((c) => c.command),
+    ['pause', 'returnToDock'],
+  );
+});
+
+test('the mow option turned off while the state is read: the mow is NOT sent', async () => {
+  const ctx = await setup();
+  fake.state.fail.set(`alms/${PELOUSE}/state`, (call) => {
+    if (call.method === 'GET') {
+      // The user saves the settings with the option off meanwhile.
+      ctx.app.config = { ...ctx.app.config, allowMow: false };
+    }
+    return json(fake.state.states.get(PELOUSE));
+  });
+  const ack = await mow(ctx);
+  assert.equal(ack.success, false);
+  assert.match(ack.error, /Allow starting to mow/);
+  assert.equal(fake.calls.filter((c) => c.method === 'PUT').length, 0);
+});
+
+test('a state that cannot be read: pause and dock are sent all the same', async () => {
+  const ctx = await setup();
+  fake.state.states.set(PELOUSE, fixture('state-mowing.json'));
+  fake.state.fail.set(`alms/${PELOUSE}/state`, (call) => {
+    if (call.method === 'PUT') {
+      fake.state.commands.push({ serial: PELOUSE, command: call.body.state });
+      return new Response(null, { status: 200 });
+    }
+    return json({ message: 'down' }, 503);
+  });
+  assert.equal((await pause(ctx)).success, true);
+  assert.equal((await dock(ctx)).success, true);
+  assert.deepEqual(
+    fake.state.commands.map((c) => c.command),
+    ['pause', 'returnToDock'],
+  );
+});
+
 test('a state that cannot be read, or an offline mower: nothing is sent', async () => {
   const ctx = await setup();
   fake.state.fail.set(`alms/${PELOUSE}/state`, json({ message: 'down' }, 503));
@@ -462,16 +517,28 @@ test('the guard: a start is not skipped right after a stop, until the stop shows
   assert.equal(fake.state.commands.length, 2, 'already mowing, no guard: skipped');
 });
 
-test('a slow cloud and two commands at once: the second is refused, never sent late', async () => {
+test('a slow cloud, mow then pause at once: the pause is sent after the mow, never refused', async () => {
   const ctx = await setup();
   fake.state.slow.set(`alms/${PELOUSE}/state`, 2_000);
   const [a, b] = await Promise.all([mow(ctx), pause(ctx)]);
+  assert.equal(a.success, true);
+  assert.equal(b.success, true);
+  assert.deepEqual(
+    fake.state.commands.map((c) => c.command),
+    ['mow', 'pause'],
+  );
+});
+
+test('a slow cloud, pause then mow at once: the mow is refused, never sent late', async () => {
+  const ctx = await setup();
+  fake.state.slow.set(`alms/${PELOUSE}/state`, 2_000);
+  const [a, b] = await Promise.all([pause(ctx), mow(ctx)]);
   assert.equal(a.success, true);
   assert.equal(b.success, false);
   assert.match(b.error, /NOT sent/);
   assert.deepEqual(
     fake.state.commands.map((c) => c.command),
-    ['mow'],
+    ['pause'],
   );
 });
 
@@ -522,8 +589,10 @@ test('a command that failed on the way (timeout, network): said maybe sent, read
 test('command errors follow the configured language', async () => {
   const ctx = await setup({ config: { ...SIGNED_IN, language: 'fr' } });
   fake.state.states.set(PELOUSE, { state: 99999 });
-  const ack = await dock(ctx);
+  const ack = await mow(ctx);
   assert.equal(ack.error, "Indego : la tondeuse est hors ligne, la commande n'a PAS été envoyée.");
+  // A stop to an offline mower still goes to the cloud (it may only lag).
+  assert.equal((await dock(ctx)).success, true);
 });
 
 test('read backs that fail: logged, a 429 pauses, a refused session stops', async () => {
@@ -612,10 +681,21 @@ test('a 429 pauses every call (reads, long poll, commands) for its Retry-After',
   const mark = fake.calls.length;
   await tick(ctx, 2 * MINUTE);
   await runLongpolls(ctx);
-  const ack = await ctx.gladys.fake.setValue({ external_id: DEVICE }, feature(DEVICE, 'dock'), 1);
-  assert.equal(ack.success, false);
-  assert.match(ack.error, /too many requests/);
+  const started = await mow(ctx);
+  assert.equal(started.success, false);
+  assert.match(started.error, /too many requests/);
   assert.equal(fake.calls.length, mark, 'no call during the pause');
+  // Return to dock is protective: one try all the same, without reading the state.
+  const ack = await dock(ctx);
+  assert.equal(ack.success, true);
+  assert.deepEqual(
+    fake.calls.slice(mark).map((c) => c.method),
+    ['PUT'],
+  );
+  assert.deepEqual(
+    fake.state.commands.map((c) => c.command),
+    ['returnToDock'],
+  );
   await tick(ctx, 9 * MINUTE);
   assert.equal(ctx.gladys.fake.connectionStatus.connected, true);
 });
@@ -735,4 +815,22 @@ test('a scan reads the list again: a removed mower disappears', async () => {
     [DEVICE],
   );
   assert.equal(longpolls(ctx).length, 1);
+});
+
+test('an expired session: mow refused, pause and dock renew it and are sent', async () => {
+  const ctx = await setup();
+  ctx.clock.now += 3 * 60 * MINUTE;
+  assert.equal(ctx.app.auth.expired, true);
+  const started = await mow(ctx);
+  assert.equal(started.success, false);
+  assert.match(started.error, /session is not usable/);
+  assert.equal(fake.state.commands.length, 0);
+  const ack = await pause(ctx);
+  assert.equal(ack.success, true);
+  assert.equal(ctx.app.auth.expired, false);
+  assert.deepEqual(
+    fake.state.commands.map((c) => c.command),
+    ['pause'],
+  );
+  assert.equal(ctx.gladys.fake.config[TOKEN_KEY].access_token, RENEWED.access_token);
 });

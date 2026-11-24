@@ -215,6 +215,10 @@ export const T = {
     'Indego: the Bosch session expired, the command was NOT sent; sign in again.',
     "Indego : la session Bosch a expiré, la commande n'a PAS été envoyée ; reconnectez-vous.",
   ),
+  mowNotAllowed: both(
+    'Indego: starting to mow is off in the integration settings ("Allow starting to mow"), the command was NOT sent.',
+    "Indego : le démarrage de la tonte est désactivé dans les réglages de l'intégration (« Autoriser le démarrage de la tonte »), la commande n'a PAS été envoyée.",
+  ),
   commandTooSlow: both(
     'Indego: the cloud answered too slowly, the command was NOT sent (Gladys waits 5 s at most). Try again.',
     "Indego : le cloud a répondu trop lentement, la commande n'a PAS été envoyée (Gladys attend 5 s au plus). Réessayez.",

@@ -10,7 +10,9 @@ affiliated with Bosch.
   select, back-to-the-station button, battery, activity, state code, mowing
   progress, next mowing, unread alerts, last alert, online.
 - Live state through the long poll of the Bosch cloud; commands serialized
-  per mower, with the state read right before and a 3.5 s budget.
+  per mower, with the state read right before and a 3.5 s budget. Starting to
+  mow is off by default (setting "Allow starting to mow"); pause and back to
+  the station always go.
 - Scene trigger on every new unread alert.
 - Sign-in with Bosch SingleKey ID in two steps (the address the sign-in ends
   on is pasted back), no browser extension.
@@ -30,7 +32,7 @@ Built on what [sander1988/pyIndego](https://github.com/sander1988/pyIndego)
 
 ```bash
 npm install
-npm test                 # node --test, against the SDK's fake Gladys and a fake Bosch cloud
+npm test                 # node --test --test-timeout=60000, against the SDK's fake Gladys and a fake Bosch cloud
 npm run lint
 npm run format:check
 npm run audit            # npm audit --omit=dev
