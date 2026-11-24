@@ -17,8 +17,10 @@ the notes of the version's GitHub Release.
   the integration settings to keep starting a mower from Gladys (dashboard,
   scenes). Pause and Back to the station never depend on it.
 - Pause and Back to the station are sent whenever possible: after a command
-  still running, without the state when it cannot be read, once during a
-  "too many requests" pause, and after renewing an expired session.
+  still running, without the state when it cannot be read, to a mower not
+  read yet since a restart, once during a "too many requests" pause, after
+  renewing an expired session, twice on a network failure, and again after
+  a start still in flight. They cancel a start that has not left yet.
 
 ## [0.1.3] - 2026-10-28
 

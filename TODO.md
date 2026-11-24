@@ -126,23 +126,28 @@ up to date at the end of every milestone.
   budget minus 1.2 s; the command is not sent when less than 1.2 s remain,
   when the state cannot be read or when the mower is offline (99999); the
   command never renews the token (no time): an expired token refuses it.
-  **Superseded for pause and returnToDock (review w9 r1, 2026-11-24)**: they
-  are protective and go whenever a Bosch session exists: behind a queued
-  command (sent after it, whatever the budget), without the state when it
-  cannot be read or no time is left, with one try during a 429 pause (no
-  state read then), to an offline mower, and after renewing an expired token.
-  Only `mow` keeps every refusal above.
-- **Starting to mow behind an option** (review w9 r1, 2026-11-24, rule
-  "sensitive commands off by default"): `allow_mow` (boolean, default false);
-  `mow` is refused before any call when it is off, and the option is read
-  again right before the PUT. Pause and returnToDock never depend on it. A
-  queued `mow` is not cancelled by a later stop: the stop is sent after it.
   After review (2026-10-17): a stop (pause, returnToDock) is never skipped;
   a start is skipped only while mowing and when no guard stands. The guard
   ({command, at, startCode}) is set on every PUT sent, even unanswered, and
   lifted by the expected state seen after a move, or after 90 s. The PUT
   keeps its full 20 s timeout and races the deadline: a late answer is
   reported "sent, not confirmed", the read backs stay.
+- **Stops are protective** (reviews w9 r1 and r2, 2026-11-24; supersedes
+  the refusals above for pause and returnToDock): refused only when not
+  signed in, when the session is refused (`fatal`), when its renewal fails,
+  or when the state read answers 401 / refused. Otherwise sent: behind a
+  queued command, without the state (unreadable, no time left), to an
+  offline mower or one not in the list (serial from the external id: Gladys
+  only commands a device it holds), once during a 429 pause (no read), after
+  renewing an expired token (past the deadline, answered "leaves right
+  after" and sent once renewed), tried twice on a network failure, and sent
+  again once a mow PUT still in flight settles (unless a newer mow left).
+  Every stop cancels the mows of that mower whose PUT has not left (checked
+  at the start of the mow and right before its PUT).
+- **Starting to mow behind an option** (review w9 r1, 2026-11-24, rule
+  "sensitive commands off by default"): `allow_mow` (boolean, default false);
+  `mow` is refused before any call when it is off, and the option is read
+  again right before the PUT. Pause and returnToDock never depend on it.
 - **Sign-in after review**: a pasted text with "…" or "..." is refused as cut
   by the console; any address must be `com.bosch.indegoconnect://login`
   (or its encoded form, decoded once); a bare code must look like a B2C code

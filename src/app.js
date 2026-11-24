@@ -127,6 +127,11 @@ export class IndegoApp {
      * a different command is never skipped.
      */
     this.guards = new Map();
+    /** serial -> stops received so far: a mow that saw fewer is cancelled before its PUT. */
+    this.stops = new Map();
+    /** serial -> mow PUTs sent so far, and the one still in flight ({ put, gen }). */
+    this.mowsSent = new Map();
+    this.mowInFlight = new Map();
     this.records = new Map();
     /** A 429 pauses every call until then; a restart keeps it. */
     this.pausedUntil = 0;
@@ -794,15 +799,88 @@ export class IndegoApp {
     } else {
       return Promise.reject(new Error(`${feature.external_id} is not a command`));
     }
-    let record;
+    const protective = command !== COMMANDS.MOW;
+    let serial;
     try {
-      record = this.recordFor(device.external_id);
+      serial = this.recordFor(device.external_id).serial;
     } catch (err) {
-      return Promise.reject(err);
+      // A stop never waits for the mower list (unreadable, 429, just
+      // restarted): Gladys only sends a command for a device it holds, and
+      // the external id carries the serial (characters already restricted).
+      const part = protective ? parseExternalId(device.external_id) : undefined;
+      if (part === undefined) {
+        return Promise.reject(err);
+      }
+      serial = part;
     }
-    return this.serialize(record.serial, () =>
-      this.runCommand(record.serial, command, deadline, feature.external_id),
+    // A stop cancels every mow of this mower whose PUT has not left yet.
+    const stops = this.stops.get(serial) ?? 0;
+    if (protective) {
+      this.stops.set(serial, stops + 1);
+    }
+    return this.serialize(serial, () =>
+      this.runCommand(serial, command, deadline, feature.external_id, stops),
     );
+  }
+
+  /** A mow that a later stop cancelled (its PUT never leaves). */
+  cancelledByStop(serial, stops) {
+    return (this.stops.get(serial) ?? 0) !== stops;
+  }
+
+  /** `promise`, or 'late' once the deadline of Gladys has passed. */
+  async untilDeadline(promise, deadline) {
+    let timer;
+    const late = new Promise((resolve) => {
+      timer = this.timers.setTimeout(() => resolve('late'), Math.max(0, deadline - this.now()));
+    });
+    try {
+      return await Promise.race([promise, late]);
+    } finally {
+      this.timers.clearTimeout(timer);
+    }
+  }
+
+  /** The PUT of a command; a stop that cannot reach the cloud is tried once more at once. */
+  sendCommand(serial, command, protective) {
+    const send = () => this.client.command(serial, command);
+    if (!protective) {
+      return send();
+    }
+    return send().catch((err) => {
+      if (err.code !== 'unreachable') {
+        throw err;
+      }
+      this.logger.warn(`${safeId(serial)}: ${command} failed (${reasonOf(err)}), tried again`);
+      return send().catch((again) => {
+        again.triedTwice = true;
+        throw again;
+      });
+    });
+  }
+
+  /**
+   * A stop sent while the PUT of a mow is still in flight is sent again once
+   * that PUT has settled, unless a newer mow left since: the stop is always
+   * the last request the cloud handles.
+   */
+  stopAfterMow(serial, command) {
+    const pending = this.mowInFlight.get(serial);
+    if (!pending) {
+      return;
+    }
+    pending.put
+      .catch(() => {})
+      .then(() => {
+        if ((this.mowsSent.get(serial) ?? 0) !== pending.gen) {
+          return undefined;
+        }
+        this.logger.info(`${safeId(serial)}: ${command} sent again after the mow in flight`);
+        return this.sendCommand(serial, command, true).then(
+          () => this.logger.info(`${safeId(serial)}: ${command} (again)`),
+          (err) => this.commandFailed(serial, command, err),
+        );
+      });
   }
 
   /**
@@ -810,15 +888,18 @@ export class IndegoApp {
    * memory), skip a command that changes nothing, send, then read the state
    * back.
    *
-   * "Mow" is refused when the option is off (checked on arrival and again
-   * right before the request), when the state cannot be read, during a 429
-   * pause, with an expired session or when the budget is spent. "Pause" and
-   * "Return to dock" are protective: they are sent whenever they can be (a
-   * Bosch session exists): behind a command in the queue, without the state
-   * when it cannot be read, once during a 429 pause, after renewing an
-   * expired session.
+   * "Mow" is refused when the option is off or a stop came after it (both
+   * checked on arrival and again right before the request), when the state
+   * cannot be read, when the mower is offline, during a 429 pause, with an
+   * expired session or when the budget is spent. "Pause" and "Return to dock"
+   * are protective: refused only when not signed in, when Bosch refused the
+   * session, when its renewal fails or when the state read answers 401;
+   * otherwise sent behind a command in the queue, without the state when it
+   * cannot be read, to an unknown or offline mower, once during a 429 pause,
+   * after renewing an expired session, tried twice on a network failure, and
+   * sent again after a mow PUT still in flight.
    */
-  async runCommand(serial, command, deadline, featureId) {
+  async runCommand(serial, command, deadline, featureId, stops = 0) {
     const protective = command !== COMMANDS.MOW;
     if (!this.auth.signedIn) {
       throw this.say(T.notSignedInCommand);
@@ -829,6 +910,9 @@ export class IndegoApp {
     if (!protective && !this.config.allowMow) {
       throw this.say(T.mowNotAllowed);
     }
+    if (!protective && this.cancelledByStop(serial, stops)) {
+      throw this.say(T.mowCancelled);
+    }
     let now = this.now();
     const paused = now < this.pausedUntil;
     if (paused && !protective) {
@@ -838,13 +922,32 @@ export class IndegoApp {
       if (!protective) {
         throw this.say(T.commandSession);
       }
-      try {
-        await this.auth.renew();
-      } catch (err) {
-        if (isFinal(err)) {
-          await this.failed(err);
+      // The renewal may take longer than Gladys waits: past the deadline,
+      // the stop is answered "sent, not confirmed" and goes once renewed.
+      const renewal = this.auth.renew().then(
+        () => 'ok',
+        (err) => err,
+      );
+      const renewed = await this.untilDeadline(renewal, deadline);
+      if (renewed === 'late') {
+        renewal.then((result) => {
+          if (result !== 'ok') {
+            this.logger.warn(`${safeId(serial)}: ${command} NOT sent (${reasonOf(result)})`);
+            return isFinal(result) ? this.failed(result) : undefined;
+          }
+          this.scheduleReadBack(serial);
+          return this.sendCommand(serial, command, true).then(
+            () => this.logger.info(`${safeId(serial)}: ${command} (after the renewal)`),
+            (err) => this.commandFailed(serial, command, err),
+          );
+        });
+        throw this.say(T.stopAfterRenewal);
+      }
+      if (renewed !== 'ok') {
+        if (isFinal(renewed)) {
+          await this.failed(renewed);
         }
-        throw this.say(T.commandSession, err);
+        throw this.say(T.commandSession, renewed);
       }
       now = this.now();
     }
@@ -898,9 +1001,28 @@ export class IndegoApp {
     if (!protective && !this.config.allowMow) {
       throw this.say(T.mowNotAllowed);
     }
+    // And a stop received meanwhile cancels the mow.
+    if (!protective && this.cancelledByStop(serial, stops)) {
+      throw this.say(T.mowCancelled);
+    }
     // The request keeps its full timeout: it is never cut once sent. Gladys
     // only waits until the deadline for the answer.
-    const put = this.client.command(serial, command);
+    const put = this.sendCommand(serial, command, protective);
+    if (protective) {
+      this.stopAfterMow(serial, command);
+    } else {
+      const gen = (this.mowsSent.get(serial) ?? 0) + 1;
+      const entry = { put, gen };
+      this.mowsSent.set(serial, gen);
+      this.mowInFlight.set(serial, entry);
+      put
+        .catch(() => {})
+        .then(() => {
+          if (this.mowInFlight.get(serial) === entry) {
+            this.mowInFlight.delete(serial);
+          }
+        });
+    }
     this.guards.set(serial, {
       command,
       at: now,
@@ -919,6 +1041,9 @@ export class IndegoApp {
     } catch (err) {
       await this.commandFailed(serial, command, err);
       // A network failure or a timeout may come after the cloud got it.
+      if (err.triedTwice) {
+        throw this.say(T.stopUnreachable(reasonOf(err)), err);
+      }
       throw this.say(
         err.code === 'unreachable' ? T.commandUnconfirmed : T.commandFailed(reasonOf(err)),
         err,

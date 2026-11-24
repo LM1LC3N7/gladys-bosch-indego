@@ -219,6 +219,19 @@ export const T = {
     'Indego: starting to mow is off in the integration settings ("Allow starting to mow"), the command was NOT sent.',
     "Indego : le démarrage de la tonte est désactivé dans les réglages de l'intégration (« Autoriser le démarrage de la tonte »), la commande n'a PAS été envoyée.",
   ),
+  mowCancelled: both(
+    'Indego: a pause or return to the station came after this start, the mow was NOT sent.',
+    "Indego : une pause ou un retour à la station est arrivé après ce démarrage, la tonte n'a PAS été envoyée.",
+  ),
+  stopUnreachable: (reason) =>
+    both(
+      `Indego: the cloud could not be reached twice (${reason}), the command may NOT have been sent; the state will be read again in 10 s.`,
+      `Indego : le cloud est resté injoignable deux fois (${reason}), la commande n'est peut-être PAS partie ; l'état sera relu dans 10 s.`,
+    ),
+  stopAfterRenewal: both(
+    'Indego: the Bosch session is being renewed, the command leaves right after; the state will be read again in 10 s.',
+    "Indego : la session Bosch est en cours de renouvellement, la commande part juste après ; l'état sera relu dans 10 s.",
+  ),
   commandTooSlow: both(
     'Indego: the cloud answered too slowly, the command was NOT sent (Gladys waits 5 s at most). Try again.',
     "Indego : le cloud a répondu trop lentement, la commande n'a PAS été envoyée (Gladys attend 5 s au plus). Réessayez.",

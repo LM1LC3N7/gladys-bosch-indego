@@ -123,8 +123,9 @@ Assistant integration does:
 - around a command: the state read right before, then 10 s and 45 s after.
 
 On errors it waits 30 s, 1, 2, 5, 10 then 15 minutes between tries. An HTTP
-429 (too many requests) pauses **every** call, commands included, for the
-time Bosch asks (1 minute to 6 hours; 5 minutes when it does not say).
+429 (too many requests) pauses **every** call, _Mow_ included, for the
+time Bosch asks (1 minute to 6 hours; 5 minutes when it does not say). A
+pause or a return to the station still makes one try.
 
 ## Commands
 
@@ -133,15 +134,33 @@ The **Mow / pause** select and the **Back to the station** button send the
 command the integration:
 
 - runs one command at a time per mower;
-- reads the state of the mower right before, and does **not** send the
-  command when the state cannot be read or the mower is offline;
+- reads the state of the mower right before when it can.
+
+**Mow** (a start) is NOT sent, and Gladys says why, when:
+
+- "Allow starting to mow" is off (checked on arrival and again right before
+  sending);
+- a pause or a return to the station came after it (it is cancelled);
+- the state cannot be read, or the mower is offline or not in the list yet;
+- a 429 pause runs, or the Bosch session has expired;
+- the cloud is too slow to answer within 3.5 seconds (Gladys gives up after
+  5 seconds): nothing was sent; try again.
+
+**Pause** and **Back to the station** are refused only when the
+integration is not signed in, when Bosch refused the session (sign in
+again), when the session cannot be renewed, or when the state read answers
+that the session is refused. Otherwise they are sent: after a command still
+running, without the state when it cannot be read or time is short, to an
+offline mower or one not in the list yet, once during a 429 pause, after
+renewing an expired session (if that takes long, Gladys says the command
+leaves right after), tried twice when the network fails, and sent again
+after a start whose request was still in flight, so the stop is the last
+request Bosch handles. Besides, the integration:
+
 - always sends a stop (pause, back to the station), even when the cloud
   already shows the mower stopped: its state can lag. Only a start while
   the mower already mows is skipped, and never within 90 seconds of another
   command that the mower has not visibly followed yet;
-- refuses the command, before sending anything, when the cloud is too slow
-  to answer within 3.5 seconds (Gladys gives up after 5 seconds): Gladys
-  then shows an error and nothing was sent; try again;
 - once sent, never cuts the request: when Bosch does not answer in time,
   Gladys shows "command sent, but not confirmed in time";
 - reads the state back 10 and 45 seconds later.

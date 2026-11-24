@@ -71,8 +71,20 @@ test/                             node --test, SDK fake Gladys + fake Bosch clou
   tokens live in the config key `indego_token` (outside the config_schema),
   stored by Gladys in clear: never write "encrypted" in a doc.
 - **Commands are physical.** One at a time per mower, the state read right
-  before (never decide on the state in memory), refused before sending when
-  the 3.5 s budget is spent. A 429 pauses every path, commands included.
+  before (never decide on the state in memory).
+  - **Mow** (a start) is refused, before sending, when `allow_mow` is off,
+    when a pause or return to dock came after it (cancelled), when the state
+    cannot be read, when the mower is offline or unknown, during a 429 pause,
+    with an expired session and when the 3.5 s budget is spent. The option
+    and the cancel are checked again right before the PUT.
+  - **Pause and Return to dock** (stops) are refused only when not signed
+    in, when Bosch refused the session, when its renewal fails, or when the
+    state read answers 401 / a refused session. Otherwise they go: behind
+    another command, without the state (unreadable, no time left), to an
+    offline mower or one not in the list yet (serial from the external id),
+    once during a 429 pause, after renewing an expired token, tried twice on
+    a network failure, and sent again after a mow PUT still in flight. Never
+    add a refusal to a stop.
 - **Versions belong to the Release workflow** (Actions → Release). Never edit
   `version` in `package.json` or in the manifest, nor the `docker_image` tag,
   by hand — except on the README's hand-pushed tag path, which bumps all three

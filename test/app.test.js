@@ -419,6 +419,43 @@ test('a state that cannot be read: pause and dock are sent all the same', async 
   );
 });
 
+test('a state answer without a state: pause and dock are sent all the same', async () => {
+  const ctx = await setup();
+  fake.state.fail.set(`alms/${PELOUSE}/state`, (call) => {
+    if (call.method === 'PUT') {
+      fake.state.commands.push({ serial: PELOUSE, command: call.body.state });
+      return new Response(null, { status: 200 });
+    }
+    return json({});
+  });
+  assert.equal((await pause(ctx)).success, true);
+  assert.equal((await dock(ctx)).success, true);
+  assert.match((await mow(ctx)).error, /no state in the answer/);
+  assert.deepEqual(
+    fake.state.commands.map((c) => c.command),
+    ['pause', 'returnToDock'],
+  );
+});
+
+test('S6: after a restart, the mower list unreadable: stops still go, a mow is refused', async () => {
+  const ctx = await setup();
+  // A restart whose list read failed (503 or 429): no record of the mower.
+  ctx.app.records.clear();
+  assert.equal((await pause(ctx)).success, true);
+  ctx.app.pausedUntil = ctx.clock.now + 6 * 60 * MINUTE;
+  const mark = fake.calls.length;
+  assert.equal((await dock(ctx)).success, true);
+  assert.deepEqual(
+    fake.calls.slice(mark).map((c) => c.method),
+    ['PUT'],
+  );
+  assert.match((await mow(ctx)).error, /Unknown Indego mower/);
+  assert.deepEqual(
+    fake.state.commands.map((c) => c.command),
+    ['pause', 'returnToDock'],
+  );
+});
+
 test('a state that cannot be read, or an offline mower: nothing is sent', async () => {
   const ctx = await setup();
   fake.state.fail.set(`alms/${PELOUSE}/state`, json({ message: 'down' }, 503));
@@ -474,13 +511,15 @@ test('commands to one mower run one after the other', async () => {
   );
 });
 
-test('mow and dock at once on a docked mower whose state lags: both are sent', async () => {
+test('mow and dock at once: the dock cancels the mow before its PUT, only the dock is sent', async () => {
   const ctx = await setup();
   const [a, b] = await Promise.all([mow(ctx), dock(ctx)]);
-  assert.equal(a.success && b.success, true);
+  assert.equal(a.success, false);
+  assert.match(a.error, /came after this start, the mow was NOT sent/);
+  assert.equal(b.success, true);
   assert.deepEqual(
     fake.state.commands.map((c) => c.command),
-    ['mow', 'returnToDock'],
+    ['returnToDock'],
   );
 });
 
@@ -517,16 +556,133 @@ test('the guard: a start is not skipped right after a stop, until the stop shows
   assert.equal(fake.state.commands.length, 2, 'already mowing, no guard: skipped');
 });
 
-test('a slow cloud, mow then pause at once: the pause is sent after the mow, never refused', async () => {
+test('a slow cloud, mow then pause at once: the mow is cancelled, the pause is sent', async () => {
   const ctx = await setup();
   fake.state.slow.set(`alms/${PELOUSE}/state`, 2_000);
   const [a, b] = await Promise.all([mow(ctx), pause(ctx)]);
-  assert.equal(a.success, true);
+  assert.equal(a.success, false);
+  assert.match(a.error, /mow was NOT sent/);
   assert.equal(b.success, true);
+  assert.deepEqual(
+    fake.state.commands.map((c) => c.command),
+    ['pause'],
+  );
+});
+
+test('a pause received while the mow reads the state: the mow PUT never leaves', async () => {
+  const ctx = await setup();
+  let stopped;
+  fake.state.fail.set(`alms/${PELOUSE}/state`, (call) => {
+    if (call.method === 'PUT') {
+      fake.state.commands.push({ serial: PELOUSE, command: call.body.state });
+      return new Response(null, { status: 200 });
+    }
+    stopped ??= pause(ctx);
+    return json(fake.state.states.get(PELOUSE));
+  });
+  const started = await mow(ctx);
+  assert.match(started.error, /mow was NOT sent/);
+  assert.equal((await stopped).success, true);
+  assert.deepEqual(
+    fake.state.commands.map((c) => c.command),
+    ['pause'],
+  );
+});
+
+test('S5: mow and pause at once, the pause PUT fails on the network: tried twice, never a mow', async () => {
+  const ctx = await setup();
+  fake.state.slow.set(`alms/${PELOUSE}/state`, 2_000);
+  fake.state.fail.set(`alms/${PELOUSE}/state`, (call) => {
+    if (call.method === 'PUT') {
+      fake.state.commands.push({ serial: PELOUSE, command: call.body.state });
+      throw new TypeError('fetch failed');
+    }
+    return json(fake.state.states.get(PELOUSE));
+  });
+  const [a, b] = await Promise.all([mow(ctx), pause(ctx)]);
+  assert.equal(a.success, false);
+  assert.equal(b.success, false);
+  assert.match(
+    b.error,
+    /could not be reached twice \(fetch failed\), the command may NOT have been sent/,
+  );
+  assert.deepEqual(
+    fake.state.commands.map((c) => c.command),
+    ['pause', 'pause'],
+  );
+  assert.equal(readBacks(ctx).length, 2);
+});
+
+test('S4: a pause behind a mow PUT still in flight is sent again once that PUT settles', async () => {
+  const ctx = await setup();
+  let answerMow;
+  fake.state.fail.set(`alms/${PELOUSE}/state`, (call) => {
+    if (call.method === 'PUT') {
+      fake.state.commands.push({ serial: PELOUSE, command: call.body.state });
+      if (call.body.state === 'mow') {
+        return new Promise((resolve) => {
+          answerMow = resolve;
+        });
+      }
+      return new Response(null, { status: 200 });
+    }
+    return json(fake.state.states.get(PELOUSE));
+  });
+  const started = mow(ctx);
+  await settle();
+  assert.ok(answerMow, 'the mow PUT left');
+  const stopped = pause(ctx);
+  await settle();
+  // The deadline of the mow passes: it answers "not confirmed", the pause goes.
+  await ctx.timers.runTimeouts((t) => t.ms > 0 && t.ms <= ACK_BUDGET);
+  assert.match((await started).error, /not confirmed in time/);
+  assert.equal((await stopped).success, true);
   assert.deepEqual(
     fake.state.commands.map((c) => c.command),
     ['mow', 'pause'],
   );
+  answerMow(new Response(null, { status: 200 }));
+  await settle();
+  assert.deepEqual(
+    fake.state.commands.map((c) => c.command),
+    ['mow', 'pause', 'pause'],
+    'the pause is the last request the cloud handles',
+  );
+});
+
+test('the option turned off while a mow waits in the queue: refused without a read', async () => {
+  const ctx = await setup();
+  let gets = 0;
+  fake.state.fail.set(`alms/${PELOUSE}/state`, () => {
+    gets += 1;
+    ctx.app.config = { ...ctx.app.config, allowMow: false };
+    return json(fake.state.states.get(PELOUSE));
+  });
+  const [a, b] = await Promise.all([mow(ctx), mow(ctx)]);
+  assert.equal(a.success || b.success, false);
+  assert.match(b.error, /Allow starting to mow/);
+  assert.equal(gets, 1, 'the second mow never read the state');
+  assert.equal(fake.calls.filter((c) => c.method === 'PUT').length, 0);
+});
+
+test('the option off: a mow is answered at once, even behind a command still running', async () => {
+  const ctx = await setup({ config: NO_MOW });
+  let answer;
+  fake.state.fail.set(`alms/${PELOUSE}/state`, (call) => {
+    if (call.method === 'PUT') {
+      return new Promise((resolve) => {
+        answer = resolve;
+      });
+    }
+    return json(fake.state.states.get(PELOUSE));
+  });
+  const stopped = pause(ctx);
+  await settle();
+  assert.ok(answer, 'the pause PUT is in flight');
+  const ack = await mow(ctx);
+  assert.match(ack.error, /Allow starting to mow/);
+  answer(new Response(null, { status: 200 }));
+  assert.equal((await stopped).success, true);
 });
 
 test('a slow cloud, pause then mow at once: the mow is refused, never sent late', async () => {
@@ -833,4 +989,28 @@ test('an expired session: mow refused, pause and dock renew it and are sent', as
     ['pause'],
   );
   assert.equal(ctx.gladys.fake.config[TOKEN_KEY].access_token, RENEWED.access_token);
+});
+
+test('an expired session renewed after the deadline: answered at once, the stop leaves after', async () => {
+  const ctx = await setup();
+  ctx.clock.now += 3 * 60 * MINUTE;
+  let answer;
+  fake.state.fail.set('/oauth2/v2.0/token', () => {
+    return new Promise((resolve) => {
+      answer = resolve;
+    });
+  });
+  const pending = pause(ctx);
+  await settle();
+  await ctx.timers.runTimeouts((t) => t.ms > 0 && t.ms <= ACK_BUDGET);
+  const ack = await pending;
+  assert.equal(ack.success, false);
+  assert.match(ack.error, /being renewed, the command leaves right after/);
+  assert.equal(fake.state.commands.length, 0);
+  answer(json(RENEWED));
+  await settle();
+  assert.deepEqual(
+    fake.state.commands.map((c) => c.command),
+    ['pause'],
+  );
 });

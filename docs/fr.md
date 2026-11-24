@@ -133,8 +133,9 @@ ce que fait l'intégration Home Assistant :
 
 En cas d'erreur, elle attend 30 s, 1, 2, 5, 10 puis 15 minutes entre les
 essais. Un HTTP 429 (trop de requêtes) met en pause **tous** les appels,
-commandes comprises, le temps que Bosch demande (de 1 minute à 6 heures ;
-5 minutes s'il ne le précise pas).
+_Tondre_ compris, le temps que Bosch demande (de 1 minute à 6 heures ;
+5 minutes s'il ne le précise pas). Une pause ou un retour à la station fait
+quand même un essai.
 
 ## Commandes
 
@@ -143,17 +144,35 @@ les commandes `mow`, `pause` et `returnToDock` du cloud Bosch. Pour chaque
 commande, l'intégration :
 
 - n'exécute qu'une commande à la fois par tondeuse ;
-- relit l'état de la tondeuse juste avant, et n'envoie **pas** la commande
-  si l'état ne peut pas être lu ou si la tondeuse est hors ligne ;
+- relit l'état de la tondeuse juste avant quand elle le peut.
+
+**Tondre** (un démarrage) n'est PAS envoyé, et Gladys dit pourquoi, quand :
+
+- « Autoriser le démarrage de la tonte » est décoché (vérifié à l'arrivée et
+  juste avant l'envoi) ;
+- une pause ou un retour à la station est arrivé après lui (il est annulé) ;
+- l'état ne peut pas être lu, ou la tondeuse est hors ligne ou pas encore
+  dans la liste ;
+- une pause 429 est en cours, ou la session Bosch a expiré ;
+- le cloud est trop lent pour répondre en 3,5 secondes (Gladys abandonne au
+  bout de 5 secondes) : rien n'a été envoyé ; réessayez.
+
+**Pause** et **Retour à la station** ne sont refusés que si l'intégration
+n'est pas connectée, si Bosch a refusé la session (reconnectez-vous), si la
+session ne peut pas être renouvelée, ou si la lecture de l'état répond que
+la session est refusée. Sinon ils partent : après une commande en cours,
+sans l'état quand il ne peut pas être lu ou que le temps manque, vers une
+tondeuse hors ligne ou pas encore dans la liste, une fois pendant une pause
+429, après le renouvellement d'une session expirée (s'il est long, Gladys
+dit que la commande part juste après), deux fois si le réseau échoue, et
+de nouveau après un démarrage dont la requête était encore en cours, pour
+que l'arrêt soit la dernière requête traitée par Bosch. Par ailleurs, elle :
+
 - envoie toujours un arrêt (pause, retour à la station), même quand le cloud
   montre déjà la tondeuse arrêtée : son état peut être en retard. Seul un
   démarrage alors que la tondeuse tond déjà est écarté, et jamais dans les
   90 secondes qui suivent une autre commande que la tondeuse n'a pas encore
   visiblement suivie ;
-- refuse la commande, avant d'envoyer quoi que ce soit, quand le cloud est
-  trop lent pour répondre en 3,5 secondes (Gladys abandonne au bout de
-  5 secondes) : Gladys affiche alors une erreur et rien n'a été envoyé ;
-  réessayez ;
 - une fois envoyée, ne coupe jamais la requête : si Bosch ne répond pas à
   temps, Gladys affiche « commande envoyée, sans confirmation dans les
   temps » ;
