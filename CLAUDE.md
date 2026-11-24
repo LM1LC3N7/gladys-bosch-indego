@@ -9,8 +9,8 @@ A Gladys Assistant **external integration** for Bosch Indego robotic mowers
 (Bosch cloud, Bosch SingleKey ID sign-in): a Node.js service (Node 22+, ESM,
 no build step) that runs in its own sandboxed Docker container and talks to
 Gladys through
-[`@gladysassistant/integration-sdk`](https://github.com/GladysAssistant/integration-sdk-js),
-its only runtime dependency. It started from the official JavaScript template;
+[`@gladysassistant/integration-sdk`](https://github.com/GladysAssistant/integration-sdk-js)
+(v0.16), its only runtime dependency. It started from the official JavaScript template;
 the Bosch logic is ported from sander1988/pyIndego (MIT) and sander1988/Indego
 (Apache-2.0), see THIRD_PARTY_NOTICES.md. TODO.md holds the status and the
 decisions.
@@ -19,7 +19,7 @@ decisions.
 
 ```bash
 npm install
-npm test                                  # node --test, the built-in runner
+npm test                                  # node --test --test-timeout=60000
 node --test test/devices.test.js          # one file
 node --test --test-name-pattern "plug"    # tests whose name matches
 npm run lint                              # ESLint
@@ -55,6 +55,11 @@ test/                             node --test, SDK fake Gladys + fake Bosch clou
 
 ## Rules
 
+- **Features follow the core model.** Every feature has a numeric `min` and
+  `max` (0/0 for text), `read_only` and `has_feedback`: Gladys answers HTTP 422
+  otherwise (`test/helpers/coreFeature.js` checks each one). No device carries
+  `poll_frequency` (Gladys 5.3 polls a device with `poll_frequency` unless it
+  says `should_poll: false`).
 - **External ids are forever.** Build them with
   `gladys.externalIds(type, platformId)`, `platformId` being the unique id the
   platform gives the device (serial, cloud id, MAC), never a label. Gladys keys

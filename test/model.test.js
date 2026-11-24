@@ -24,6 +24,7 @@ import {
 import { DOCK_STATE, RUN_MODE } from '../src/constants.js';
 import { T } from '../src/i18n.js';
 import { fixture } from './helpers/fakeIndego.js';
+import { assertCoreDevice } from './helpers/coreFeature.js';
 
 test('state codes -> activities, with the blocks of pyIndego for unknown codes', () => {
   const cases = {
@@ -117,6 +118,24 @@ test('alerts: newest first, read flag, junk dropped', () => {
   assert.equal(alertsOf('nope').length, 0);
   assert.equal(lastAlertText(alerts[0], 'en').startsWith('Mower requires attention.: Stop'), true);
   assert.equal(lastAlertText(null, 'fr'), 'Aucune');
+});
+
+test('every feature of a mower has a numeric min and max and the other core fields', () => {
+  const gladys = createFakeGladys({ selector: 'bosch-indego' });
+  const mowers = [
+    { serial: '603100001', name: 'Pelouse', model: 'S+ 500', firmware: '1.2.3' },
+    { serial: '60 31/00', name: 'Lawn' },
+  ];
+  let features = 0;
+  for (const mower of mowers) {
+    for (const language of ['en', 'fr']) {
+      features += assertCoreDevice(
+        buildMowerDevice(gladys, mower, language),
+        `${mower.name} ${language}`,
+      );
+    }
+  }
+  assert.equal(features, mowers.length * 2 * 11);
 });
 
 test('external ids: the serial, made safe, and back', () => {
