@@ -46,8 +46,8 @@ Bosch has no public API: the integration connects the way the Indego app
 does, with the app's own sign-in identity, as pyIndego and the Home Assistant
 integration do. Bosch can block it at any time.
 
-Do it on a computer (Chrome, Edge, Firefox, Safari with its developer menu
-turned on):
+Do it on a computer (Chrome, Edge, Firefox; Safari with its developer menu turned
+on is not checked yet):
 
 1. In the **Configuration** tab, click **Connect** next to "Bosch SingleKey
    ID account": Gladys opens the Bosch sign-in page **in a new tab**. (The

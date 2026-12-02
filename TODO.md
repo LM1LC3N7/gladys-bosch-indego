@@ -92,7 +92,9 @@ up to date at the end of every milestone.
   so this module signs in with the Indego app's OAuth identity, as pyIndego
   and the Home Assistant integration do. Imitated exactly: the client ID
   (`CLIENT_ID`) and the return address `com.bosch.indegoconnect://login`
-  (`REDIRECT_URI`), `src/constants.js`. Not imitated: the User-Agent stays
+  (`REDIRECT_URI`), plus the scope (`SCOPE`) and the B2C tenant and policy
+  (`b2c_1a_signup_signin`) of the authorize/token URLs, which are the app's
+  too (as in pyIndego), `src/constants.js`. Not imitated: the User-Agent stays
   our own `gladys-bosch-indego/0.1 (+…)` (the app's is tried only if the
   gateway refuses ours, see "To check on a real account"). Disclosed in the
   README and both docs; Bosch may block it at any time. (Closes B2 of the w9
