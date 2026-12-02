@@ -88,6 +88,15 @@ up to date at the end of every milestone.
 
 ## Decisions
 
+- **App identity (decision of Louis, 2026-12-02)**: Bosch has no public API,
+  so this module signs in with the Indego app's OAuth identity, as pyIndego
+  and the Home Assistant integration do. Imitated exactly: the client ID
+  (`CLIENT_ID`) and the return address `com.bosch.indegoconnect://login`
+  (`REDIRECT_URI`), `src/constants.js`. Not imitated: the User-Agent stays
+  our own `gladys-bosch-indego/0.1 (+…)` (the app's is tried only if the
+  gateway refuses ours, see "To check on a real account"). Disclosed in the
+  README and both docs; Bosch may block it at any time. (Closes B2 of the w9
+  review r1/r3.)
 - **SDK `^0.16.1`** (2026-11-24, migration wave 9): it adds the ai, tts and
   music types, and its fake Gladys refuses a feature without a name, boolean
   `read_only`/`has_feedback` or finite `min`/`max`; no effect here (no device

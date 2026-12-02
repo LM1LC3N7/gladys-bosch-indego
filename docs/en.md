@@ -40,7 +40,11 @@ when the integration starts never fire.
 Bosch SingleKey ID only sends the sign-in back to the Bosch Indego app (an
 address starting with `com.bosch.indegoconnect://`), which no browser can
 open. The integration therefore signs in in two steps, without any browser
-extension:
+extension.
+
+Bosch has no public API: the integration connects the way the Indego app
+does, with the app's own sign-in identity, as pyIndego and the Home Assistant
+integration do. Bosch can block it at any time.
 
 Do it on a computer (Chrome, Edge, Firefox, Safari with its developer menu
 turned on):
@@ -51,19 +55,21 @@ turned on):
    as text, to open yourself.)
 2. **In that new tab, before typing your e-mail**, open the developer tools:
    **F12** (**Cmd+Option+I** on a Mac), **Console** tab, and tick
-   **Preserve log** (Firefox: **Persist Logs**, in the settings of the
-   console), so the line survives the end of the sign-in.
+   **Preserve log** (the gear of the console in Chrome and Edge; in Firefox
+   the option is called **Persist Logs**), so the line survives the end of
+   the sign-in.
 3. Sign in with your Bosch SingleKey ID (the e-mail and password of the
    Indego app). At the end the page stops, and the console shows a line
    like:
    `Failed to launch 'com.bosch.indegoconnect://login?state=…&code=…' because the scheme does not have a registered handler.`
-   The console shortens long addresses: **right-click the address** and
-   choose **Copy link address**. A text that contains "…" is cut short and
-   refused.
-   If the console shows nothing (Firefox often does not), open the
-   **Network** tab instead (with **Preserve log** / **Persist Logs**),
-   click the last request named `authresp`, and copy the value of its
-   **Location** response header.
+   In Chrome and Edge this is the line the console shows. The console
+   shortens long addresses: **right-click the address** and choose **Copy
+   link address**. A text that contains "…" is cut short and refused.
+   In Firefox (not yet checked on a real sign-in) the console may show
+   nothing: use the **Network** tab instead (tick **Preserve log** in Chrome
+   and Edge, **Persist Logs** in Firefox, before signing in), click the last
+   request named `authresp` (a redirect), and copy the value of its
+   **Location** response header; it is the same address.
 4. Paste that address into the **Finish the sign-in** action, then click it,
    **within 15 minutes** (the code expires quickly and serves once).
 

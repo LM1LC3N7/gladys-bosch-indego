@@ -17,6 +17,10 @@ affiliated with Bosch.
 - Sign-in with Bosch SingleKey ID in two steps (the address the sign-in ends
   on is pasted back), no browser extension.
 
+Bosch has no public API: the integration connects the way the Indego app
+does (the app's own sign-in identity, as pyIndego and the Home Assistant
+integration do). Bosch can block it at any time.
+
 **Never tested on a real account or mower yet**: see `TODO.md`.
 
 User documentation: [English](docs/en.md) · [Français](docs/fr.md).

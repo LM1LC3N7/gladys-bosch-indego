@@ -12,6 +12,10 @@ the notes of the version's GitHub Release.
 
 ### Changed
 
+- Docs: the integration connects the way the Indego app does (Bosch has no
+  public API; Bosch can block it at any time), and the sign-in steps tell
+  Chrome / Edge and Firefox apart (console line, or the `authresp` request
+  in the Network tab).
 - Integration SDK 0.16 (no change for the mowers).
 - **Starting to mow is now off by default**: tick "Allow starting to mow" in
   the integration settings to keep starting a mower from Gladys (dashboard,

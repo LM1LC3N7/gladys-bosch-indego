@@ -43,7 +43,11 @@ jamais.
 Bosch SingleKey ID ne renvoie la connexion qu'à l'application Bosch Indego
 (une adresse qui commence par `com.bosch.indegoconnect://`), qu'aucun
 navigateur ne sait ouvrir. L'intégration se connecte donc en deux temps,
-sans extension de navigateur :
+sans extension de navigateur.
+
+Bosch n'a pas d'API publique : l'intégration se connecte comme l'application
+Indego, avec l'identité de connexion de l'application, comme pyIndego et
+l'intégration Home Assistant. Bosch peut la bloquer à tout moment.
 
 Faites-le sur un ordinateur (Chrome, Edge, Firefox, Safari avec son menu
 Développement activé) :
@@ -54,20 +58,23 @@ Développement activé) :
    affiche le même genre d'adresse en texte, à ouvrir vous-même.)
 2. **Dans ce nouvel onglet, avant de saisir votre e-mail**, ouvrez les
    outils de développement : **F12** (**Cmd+Option+I** sur Mac), onglet
-   **Console**, et cochez **Conserver le journal** (Firefox : **Journaux
-   persistants**, dans les réglages de la console), pour que la ligne
-   survive à la fin de la connexion.
+   **Console**, et cochez **Conserver le journal** (**Preserve log** : la
+   roue de la console sous Chrome et Edge ; sous Firefox l'option s'appelle
+   **Persist Logs**), pour que la ligne survive à la fin de la connexion.
 3. Connectez-vous avec votre Bosch SingleKey ID (l'e-mail et le mot de passe
    de l'application Indego). À la fin, la page s'arrête et la console affiche
    une ligne comme :
    `Failed to launch 'com.bosch.indegoconnect://login?state=…&code=…' because the scheme does not have a registered handler.`
-   La console raccourcit les adresses longues : faites un **clic droit sur
-   l'adresse** et choisissez **Copier l'adresse du lien**. Un texte qui
-   contient « … » est tronqué et refusé.
-   Si la console n'affiche rien (souvent le cas sous Firefox), ouvrez plutôt
-   l'onglet **Réseau** (avec **Conserver le journal** / **Journaux
-   persistants**), cliquez sur la dernière requête nommée `authresp` et
-   copiez la valeur de son en-tête de réponse **Location**.
+   Sous Chrome et Edge, c'est la ligne que montre la console. La console
+   raccourcit les adresses longues : faites un **clic droit sur l'adresse**
+   et choisissez **Copy link address** (Copier l'adresse du lien). Un texte
+   qui contient « … » est tronqué et refusé.
+   Sous Firefox (pas encore vérifié avec une vraie connexion), la console
+   peut ne rien afficher : ouvrez plutôt l'onglet **Réseau** (cochez
+   **Preserve log** sous Chrome et Edge, **Persist Logs** sous Firefox,
+   avant de vous connecter), cliquez sur la dernière requête nommée
+   `authresp` (une redirection) et copiez la valeur de son en-tête de
+   réponse **Location** : c'est la même adresse.
 4. Collez cette adresse dans l'action **Terminer la connexion**, puis
    cliquez dessus, **dans les 15 minutes** (le code expire vite et ne sert
    qu'une fois).
