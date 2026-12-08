@@ -55,3 +55,5 @@ vulnerability.
 ## License
 
 Apache-2.0 ([LICENSE](LICENSE)).
+
+Bosch and its logo are trademarks of Robert Bosch GmbH. This integration is unofficial and is not affiliated with, endorsed or sponsored by Robert Bosch GmbH.

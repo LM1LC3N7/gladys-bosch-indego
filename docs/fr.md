@@ -1,7 +1,6 @@
 # Bosch Indego
 
-Connecteur non officiel, sans lien avec Bosch. Indego et Bosch sont des
-marques de leur propriétaire.
+Connecteur non officiel, sans lien avec Bosch.
 
 Cette intégration lit vos tondeuses robots **Bosch Indego** par le cloud
 Bosch, avec le compte Bosch SingleKey ID de l'application Bosch Indego, et
@@ -217,3 +216,5 @@ L'API, la connexion, les codes d'état et l'échelle de batterie viennent de
 [sander1988/pyIndego](https://github.com/sander1988/pyIndego) (MIT) et de
 [sander1988/Indego](https://github.com/sander1988/Indego) (Apache-2.0),
 l'intégration Home Assistant. Voir `THIRD_PARTY_NOTICES.md`.
+
+Bosch et son logo sont des marques de Robert Bosch GmbH. Cette intégration est non officielle, sans lien avec Robert Bosch GmbH ni approuvée par Robert Bosch GmbH.

@@ -66,3 +66,5 @@ No file of it is copied as is. The Apache License 2.0 text is in `LICENSE`.
 
 - `@gladysassistant/integration-sdk` (Apache-2.0) and its dependency `ws`
   (MIT), installed from npm into the image with their own licence files.
+
+Bosch and its logo are trademarks of Robert Bosch GmbH. This integration is unofficial and is not affiliated with, endorsed or sponsored by Robert Bosch GmbH.

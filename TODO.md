@@ -180,3 +180,4 @@ up to date at the end of every milestone.
 - **Version 0.1.0** set by hand in package.json, package-lock.json, the
   manifest and the `docker_image` tag (the first Release `patch` gives
   0.1.1).
+- 2026-12-08 — Logo: permitted; no clause against nominative use on https://www.bosch-homecomfort.com/global/en/legal-notes/ (trademarks are Robert Bosch GmbH property, read there); logo from the header of https://www.bosch-diy.com/ (logo_de-png). Holder read on the legal notes.

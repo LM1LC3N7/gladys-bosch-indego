@@ -1,7 +1,6 @@
 # Bosch Indego
 
-Unofficial connector, not affiliated with Bosch. Indego and Bosch are
-trademarks of their owner.
+Unofficial connector, not affiliated with Bosch.
 
 This integration reads your **Bosch Indego** robotic mowers through the Bosch
 cloud, with the Bosch SingleKey ID account of the Bosch Indego app, and lets
@@ -200,3 +199,5 @@ The API, the sign-in, the state codes and the battery scale come from
 [sander1988/pyIndego](https://github.com/sander1988/pyIndego) (MIT) and
 [sander1988/Indego](https://github.com/sander1988/Indego) (Apache-2.0), the
 Home Assistant integration. See `THIRD_PARTY_NOTICES.md`.
+
+Bosch and its logo are trademarks of Robert Bosch GmbH. This integration is unofficial and is not affiliated with, endorsed or sponsored by Robert Bosch GmbH.
